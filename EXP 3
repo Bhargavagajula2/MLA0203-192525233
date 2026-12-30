@@ -1,0 +1,101 @@
+
+import math
+import pandas as pd
+from collections import Counter
+
+data = {
+    'Outlook': ['Sunny','Sunny','Overcast','Rain','Rain','Rain',
+                'Overcast','Sunny','Sunny','Rain','Sunny',
+                'Overcast','Overcast','Rain'],
+
+    'Temperature': ['Hot','Hot','Hot','Mild','Cool','Cool',
+                    'Cool','Mild','Cool','Mild','Mild',
+                    'Mild','Hot','Mild'],
+
+    'Humidity': ['High','High','High','High','Normal','Normal',
+                 'Normal','High','Normal','Normal','Normal',
+                 'High','Normal','High'],
+
+    'Wind': ['Weak','Strong','Weak','Weak','Weak','Strong',
+             'Strong','Weak','Weak','Weak','Strong',
+             'Strong','Weak','Strong'],
+
+    'PlayTennis': ['No','No','Yes','Yes','Yes','No',
+                   'Yes','No','Yes','Yes','Yes','Yes','Yes','No']
+}
+
+df = pd.DataFrame(data)
+df.to_csv("playtennis.csv", index=False)
+
+def entropy(col):
+    counts = Counter(col)
+    total = len(col)
+    return -sum((c / total) * math.log2(c / total)
+                for c in counts.values())
+
+def info_gain(df, attr, target):
+    total = len(df)
+    remainder = sum(
+        (len(sub) / total) * entropy(sub[target])
+        for _, sub in df.groupby(attr)
+    )
+    return entropy(df[target]) - remainder
+
+def id3(df, target, attrs):
+    if df[target].nunique() == 1:
+        return df[target].iloc[0]
+
+    if not attrs:
+        return df[target].mode()[0]
+
+    gains = {a: info_gain(df, a, target) for a in attrs}
+    best = max(gains, key=gains.get)
+
+    tree = {best: {}}
+
+    for val, sub in df.groupby(best):
+        tree[best][val] = id3(
+            sub, target, [a for a in attrs if a != best]
+        )
+
+    return tree
+
+def show(tree, indent=0):
+    if not isinstance(tree, dict):
+        print(" " * indent + "-> " + str(tree))
+        return
+
+    for attr, branches in tree.items():
+        for val, sub in branches.items():
+            print(" " * indent + f"{attr} = {val}")
+            show(sub, indent + 4)
+
+def classify(tree, sample):
+    while isinstance(tree, dict):
+        attr = next(iter(tree))
+        tree = tree[attr][sample[attr]]
+    return tree
+
+target = 'PlayTennis'
+attrs = [c for c in df.columns if c != target]
+
+print("Entropy of dataset: %.4f" % entropy(df[target]))
+
+for a in attrs:
+    print(f"Information gain ({a}): %.4f" %
+          info_gain(df, a, target))
+
+tree = id3(df, target, attrs)
+
+print("\nDecision tree:")
+show(tree)
+
+new = {
+    'Outlook': 'Sunny',
+    'Temperature': 'Cool',
+    'Humidity': 'High',
+    'Wind': 'Strong'
+}
+
+print("\nNew sample:", new)
+print("Predicted PlayTennis:", classify(tree, new))
